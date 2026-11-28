@@ -1,6 +1,7 @@
 name: Question / Discussion
 description: Ask a question or start a general discussion (not a bug or feature request).
-type: "Discussion"
+title: "[Question]: "
+labels: ["question"]
 body:
   - type: markdown
     attributes:

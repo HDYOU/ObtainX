@@ -1,0 +1,504 @@
+# Android APK builds, one ABI per job (matrix), adapted for ObtainX from
+# PureLive-V5's my-test-build.yml:
+#   - three ABIs in parallel; each job builds a single --target-platform so
+#     there is one AOT pass and one package per ABI instead of three of each;
+#   - the versionCode keeps its ABI offset (armeabi-v7a +0, arm64-v8a +1000,
+#     x86_64 +3000) so the three APKs install side by side and an updater can
+#     tell them apart;
+#   - caches are restored everywhere and saved only by arm64-v8a (one writer
+#     per key, so parallel jobs never race on the same cache entry);
+#   - after the build the other ABI directories are deleted from the zip,
+#     the APK is re-aligned and re-signed, and both `unzip -l` and
+#     `aapt2 dump badging` are checked before anything is uploaded.
+name: my-test-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "发布 Release 的 Tag（留空则用 pubspec 版本号 v<版本>）"
+        required: false
+      abi:
+        description: "只打某一个 ABI（留空则三个都打）"
+        required: false
+      pre:
+        description: "预发布（true / false，留空则按 tag 里的 .pre.N 自动判断）"
+        required: false
+      ssh:
+        description: "SSH connection to Actions"
+        required: false
+        default: "false"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/**"
+      - "!.github/workflows/my-test-build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: armeabi-v7a
+            platform: android-arm
+            offset: 0
+            saves_cache: false
+          - abi: arm64-v8a
+            platform: android-arm64
+            offset: 1000
+            saves_cache: true
+          - abi: x86_64
+            platform: android-x64
+            offset: 3000
+            saves_cache: false
+    steps:
+      - name: 只打指定的 ABI 时跳过其余 job
+        id: gate
+        if: ${{ inputs.abi == '' || inputs.abi == matrix.abi }}
+        run: echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: 签出代码
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # 需要完整历史才能合并其它分支
+
+      # ============ 合并其他所有分支（失败跳过，不中断；.github 一律保留当前分支） ============
+      # 迁自 PureLive-V5：把远端的其它分支合进本次构建，构建产物就包含所有分支的代码。
+      # .github / docs / fixtures / test/ 一律保留当前分支的版本，冲突只出现在这些路径时
+      # 逐个取我方版本继续合并；出现其它路径的冲突就放弃该分支并继续下一个。
+      - name: 合并其他所有分支
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e   # 显式忽略任何命令失败，保证脚本继续
+          git config --global user.name "${{ github.repository_owner }}"
+          git config --global user.email "${{ github.repository_owner }}@users.noreply.github.com"
+          CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          echo "当前分支: $CURRENT_BRANCH"
+
+          # 获取所有远端分支（去掉 origin/ 前缀，排除 HEAD 指针）
+          BRANCHES=$(git branch -r \
+            | sed 's/^[[:space:]]*//' \
+            | grep -v '\->' \
+            | grep -v "^origin/${CURRENT_BRANCH}$" \
+            | sed 's|^origin/||' \
+            | sort -u)
+
+          # 备份/清理用的分支不参与合并：以 RM- DEL- DELETE- REMOVE- 开头的跳过（大小写不敏感）
+          IGNORED=$(printf '%s\n' "$BRANCHES" | grep -Ei '^(rm-|del-|delete-|remove-)' || true)
+          BRANCHES=$(printf '%s\n' "$BRANCHES" \
+            | grep -Eiv '^(rm-|del-|delete-|remove-)' \
+            | sed '/^$/d')
+
+          echo "候选分支（已排除当前分支与 RM-/DEL-/DELETE-/REMOVE- 备份分支）:"
+          printf '%s\n' $BRANCHES | sed 's/^/   - /'
+          if [ -n "$IGNORED" ]; then
+            echo "ℹ️ 按命名规则忽略的分支（不参与合并）:"
+            printf '   - %s\n' $IGNORED
+          fi
+
+          if [ -z "$BRANCHES" ]; then
+            echo "⚠️ 未发现其他远端分支，跳过"
+            exit 0
+          fi
+
+          FAILED=()
+          SUCCESS=()
+          SKIPPED=()
+
+          # 合并其他分支时这些路径保留当前分支的版本：
+          # .github 是 workflow（本 fork 自己的 CI 不能被覆盖），docs 是文档，
+          # fixtures 是测试样本，test/ 是任意层级的测试代码。
+          EXCLUDED_RE='^(.github|docs|fixtures)/'
+          TEST_RE='(^|/)test/'
+          KEPT_RE="${EXCLUDED_RE}|${TEST_RE}"
+
+          for BRANCH in $BRANCHES; do
+            echo "=============================================="
+            echo "尝试合并分支: $BRANCH"
+
+            if ! git merge --no-ff --no-commit -m "chore: merge origin/${BRANCH} into ${CURRENT_BRANCH}" "origin/${BRANCH}"; then
+              CONFLICTS=$(git diff --name-only --diff-filter=U)
+              if [ -z "$CONFLICTS" ]; then
+                echo "❌ 合并失败: $BRANCH"
+                FAILED+=("$BRANCH")
+                git merge --abort 2>/dev/null || true
+                git reset --hard HEAD 2>/dev/null || true
+                continue
+              fi
+              OTHER_CONFLICTS=$(echo "$CONFLICTS" | grep -vE "$KEPT_RE" || true)
+              if [ -n "$OTHER_CONFLICTS" ]; then
+                echo "❌ 合并冲突（.github、docs、fixtures、test/ 之外）: $BRANCH"
+                echo "$OTHER_CONFLICTS"
+                FAILED+=("$BRANCH")
+                git merge --abort 2>/dev/null || true
+                git reset --hard HEAD 2>/dev/null || true
+                continue
+              fi
+              echo "⚠️ 冲突只在 .github、docs、fixtures、test/，保留当前分支的版本"
+              while IFS= read -r KEPT_FILE; do
+                if git checkout --ours -- "$KEPT_FILE" 2>/dev/null; then
+                  git add -- "$KEPT_FILE" 2>/dev/null || true
+                else
+                  git rm -q -f -- "$KEPT_FILE" 2>/dev/null || true
+                fi
+              done <<< "$CONFLICTS"
+            fi
+
+            # 逐文件回退：合并带进来的 .github/docs/fixtures/test 改动一律还原成当前分支
+            KEPT_FILES=$(git diff --cached --name-only | grep -E "$KEPT_RE" || true)
+            if [ -n "$KEPT_FILES" ]; then
+              while IFS= read -r KEPT_FILE; do
+                git restore --source=HEAD --staged --worktree -- "$KEPT_FILE" 2>/dev/null \
+                  || git checkout HEAD -- "$KEPT_FILE" 2>/dev/null || true
+              done <<< "$KEPT_FILES"
+            fi
+
+            if git diff --cached --quiet; then
+              echo "ℹ️ 除 .github、docs、fixtures、test/ 外无变化，跳过提交: $BRANCH"
+              SKIPPED+=("$BRANCH")
+              git merge --abort 2>/dev/null || true
+              git reset --hard HEAD 2>/dev/null || true
+              continue
+            fi
+
+            if git commit --no-edit >/dev/null; then
+              echo "✅ 合并成功（已排除 .github、docs、fixtures、test/）: $BRANCH"
+              SUCCESS+=("$BRANCH")
+            else
+              echo "❌ 提交失败: $BRANCH"
+              FAILED+=("$BRANCH")
+              git reset --hard HEAD 2>/dev/null || true
+            fi
+          done
+
+          echo "=============================================="
+          echo "合并结果汇总:"
+          if [ ${#SUCCESS[@]} -gt 0 ]; then
+            echo "✅ 成功合并的分支:"
+            for b in "${SUCCESS[@]}"; do echo "   - $b"; done
+          fi
+          if [ ${#FAILED[@]} -gt 0 ]; then
+            echo "❌ 失败的分支:"
+            for b in "${FAILED[@]}"; do echo "   - $b"; done
+          fi
+          if [ ${#SKIPPED[@]} -gt 0 ]; then
+            echo "ℹ️ 仅差 .github/docs/fixtures/test/、已跳过的分支:"
+            for b in "${SKIPPED[@]}"; do echo "   - $b"; done
+          fi
+          if [ -n "$IGNORED" ]; then
+            echo "ℹ️ 按命名规则忽略、未参与合并的分支:"
+            printf '   - %s\n' $IGNORED
+          fi
+
+          exit 0
+
+      - name: JDK 21（Gradle 缓存只读，除 arm64 外不写）
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-read-only: ${{ !matrix.saves_cache }}
+
+      # pubspec 要求 flutter >= 3.50.0 / Dart ^3.14.0，低于它 pub get 直接失败。
+      - name: Flutter 3.50.1
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          channel: stable
+          cache: true
+
+      - name: 还原 pub 缓存（所有 ABI 只读；Gradle 缓存由 setup-java 负责）
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+      - name: 读取版本号（pubspec 的 version）
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        id: version
+        run: |
+          set -euo pipefail
+          full="$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml | head -1)"
+          name="${full%%+*}"
+          code="${full##*+}"
+          [ "$name" != "$full" ] || code=0
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: 签名材料（没有 Release 密钥时用 CI 临时生成的调试密钥）
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          K_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${KS_PASS:-}" ] && [ -n "${K_ALIAS:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/bikram_signer.p12
+            cat > android/key.properties <<PROPS
+          storePassword=$KS_PASS
+          keyPassword=$KS_PASS
+          keyAlias=$K_ALIAS
+          storeFile=bikram_signer.p12
+          PROPS
+            echo "ks=android/app/bikram_signer.p12" >> "$GITHUB_OUTPUT"
+            echo "pass=$KS_PASS" >> "$GITHUB_OUTPUT"
+            echo "alias=$K_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "keep_ks=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::未配置 KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS，改用临时调试密钥签名（不能覆盖安装正式版）"
+          keytool -genkeypair -keystore android/app/ci_debug.jks \
+            -storepass android -keypass android -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 3650
+          echo "ks=android/app/ci_debug.jks" >> "$GITHUB_OUTPUT"
+          echo "pass=android" >> "$GITHUB_OUTPUT"
+          echo "alias=androiddebugkey" >> "$GITHUB_OUTPUT"
+          echo "keep_ks=false" >> "$GITHUB_OUTPUT"
+
+      - name: 依赖
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        run: flutter pub get
+
+      # 迁自 PureLive-V5：release 打包时把 lint / test / validateSigning 等检查任务关掉，
+      # 它们对产物没有影响，只会白烧几分钟 runner 时间。
+      - name: 让 Gradle 跳过不必要的检查任务
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 跑构建时 GRADLE_USER_HOME 不一定被导出，缺了就按 Gradle 默认的 ~/.gradle
+          GH="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GH/init.d"
+          cat > "$GH/init.d/skip-checks.gradle" <<'GRADLE'
+          gradle.taskGraph.whenReady { graph ->
+            def skipNames = ['lint', 'test']
+            def skipPrefixes = ['lintVital', 'checkKotlinGradlePluginConfigurationErrors', 'validateSigning']
+            def skipped = graph.allTasks.findAll { t ->
+              def n = t.name
+              skipNames.contains(n) || skipPrefixes.any { n.startsWith(it) } ||
+                n ==~ /check.+Release(AarMetadata|DuplicateClasses)$/
+            }
+            skipped.each { it.enabled = false }
+            if (!skipped.isEmpty()) {
+              println "gradle 跳过 ${skipped.size()} 个任务: " + skipped.collect { "${it.project.path}:${it.name}" }.join(", ")
+            }
+          }
+          GRADLE
+          echo "初始化脚本已写入: $GH/init.d/skip-checks.gradle"
+          # 并行构建、完整警告：只有 gradle.properties 是 Gradle 稳的入口
+          props="$GH/gradle.properties"
+          touch "$props"
+          for kv in "org.gradle.parallel=true" "org.gradle.warning.mode=all"; do
+            grep -qxF "$kv" "$props" || echo "$kv" >> "$props"
+          done
+          tail -5 "$props"
+
+      - name: 单 ABI 打包
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.name }}
+          BUILD_CODE: ${{ steps.version.outputs.code }}
+          OFFSET: ${{ matrix.offset }}
+        run: |
+          set -euo pipefail
+          number=$(( BUILD_CODE + OFFSET ))
+          flutter build apk --release --flavor normal \
+            --target-platform "${{ matrix.platform }}" \
+            --build-name "$BUILD_NAME" \
+            --build-number "$number" \
+            --split-debug-info="build/symbols-android-split/${{ matrix.abi }}"
+
+      - name: 剔除其它 ABI、对齐、重签
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        id: package
+        env:
+          ABI: ${{ matrix.abi }}
+          KS: ${{ steps.signing.outputs.ks }}
+          KS_PASS: ${{ steps.signing.outputs.pass }}
+          K_ALIAS: ${{ steps.signing.outputs.alias }}
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-normal-release.apk"
+          OUT="build/app/outputs/flutter-apk/ObtainX-${{ steps.version.outputs.name }}-${ABI}.apk"
+          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          ZIPALIGN="${TOOLS}zipalign"
+          APKSIGNER="${TOOLS}apksigner"
+
+          # flutter 的单 ABI 包仍可能带上插件的其它架构 .so，逐个删掉。
+          for other in armeabi-v7a arm64-v8a x86 x86_64; do
+            [ "$other" = "$ABI" ] && continue
+            zip -q -d "$APK" "lib/${other}/*" || true
+          done
+          "$ZIPALIGN" -f -p 4 "$APK" "${APK}.aligned"
+          mv -f "${APK}.aligned" "$OUT"
+
+          "$APKSIGNER" sign --ks "$KS" \
+            --ks-pass "pass:${KS_PASS}" --ks-key-alias "${K_ALIAS}" \
+            --key-pass "pass:${KS_PASS}" "$OUT"
+          "$APKSIGNER" verify "$OUT"
+          rm -f android/key.properties android/app/bikram_signer.p12 android/app/ci_debug.jks
+          echo "out=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: 校验（只含本 ABI、versionCode 正确）
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        env:
+          ABI: ${{ matrix.abi }}
+          EXPECTED_CODE: ${{ fromJSON(steps.version.outputs.code) || 0 }}
+        run: |
+          set -euo pipefail
+          OUT="${{ steps.package.outputs.out }}"
+          LIBS="$(unzip -l "$OUT" | awk '{print $4}' | grep '^lib/' | cut -d/ -f2 | sort -u)"
+          echo "libs: $LIBS"
+          [ "$LIBS" = "$ABI" ] || { echo "::error::期望只有 $ABI，实际: $LIBS"; exit 1; }
+
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          CODE="$("$AAPT2" dump badging "$OUT" | sed -nE "s/.*versionCode='([0-9]+)'.*/\1/p")"
+          number=$(( EXPECTED_CODE + ${{ matrix.offset }} ))
+          echo "versionCode: $CODE (期望 $number)"
+          [ "$CODE" = "$number" ] || { echo "::error::versionCode 不对"; exit 1; }
+
+      - name: 上传 artifact
+        if: ${{ steps.gate.outputs.run == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ObtainX-${{ matrix.abi }}
+          path: ${{ steps.package.outputs.out }}
+          if-no-files-found: error
+
+      - name: 保存 pub 缓存（只有 arm64-v8a 写）
+        if: ${{ steps.gate.outputs.run == 'true' && matrix.saves_cache }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+
+  # 每次构建成功都发一次 Release：说明从 git 提交历史里取，跳过合并提交，
+  # 也跳过只动了两个 CI 工作流文件的提交（否则每次 CI 调整都会出现在更新日志里）。
+  upload-release:
+    runs-on: ubuntu-latest
+    needs:
+      - build-android
+    if: ${{ !cancelled() && needs.build-android.result == 'success' }}
+    permissions:
+      contents: write
+    steps:
+      - name: 签出代码（要完整历史与 tag 才能写说明）
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: 下载所有 APK
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: ObtainX-*
+          merge-multiple: true
+
+      - name: 计算 Tag 与预发布标记
+        id: tag
+        env:
+          TAG_INPUT: ${{ inputs.tag_name }}
+          PRE_INPUT: ${{ inputs.pre }}
+        run: |
+          set -euo pipefail
+          full="$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml | head -1)"
+          base="${full%%+*}"
+
+          if [ -n "${TAG_INPUT:-}" ]; then
+            tag="${TAG_INPUT#v}"; tag="${tag#V}"
+            echo "使用输入 tag: $tag"
+          else
+            tag="$base"
+            echo "使用 pubspec 版本号: $tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          if [ -n "${PRE_INPUT:-}" ]; then
+            pre="$PRE_INPUT"
+            echo "预发布取输入: $pre"
+          elif printf '%s' "$tag" | grep -qE '\.pre\.[0-9]+$'; then
+            pre="true"
+            echo "预发布：tag 带 .pre.N 后缀"
+          else
+            pre="false"
+          fi
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+
+      - name: 从提交历史生成 Release 说明
+        id: body
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PATHS=(-- . ':(exclude).github/workflows/my-test-build.yml' ':(exclude).github/workflows/my_sync_upstream.yml')
+
+          # 取「上一个已发布版本」的 tag：必须可从 HEAD 到达，且版本号严格小于当前版本。
+          # 不能用 git describe —— 仓库里有一堆 *-Preview-* 老 tag，describe 会挑到它们，
+          # 导致区间几乎是空的，说明里只剩一条 CI 提交。
+          base="$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml | head -1)"
+          base="${base%%+*}"
+          prev=""
+          for t in $(git tag -l 'v[0-9]*' --sort=-v:refname); do
+            git merge-base --is-ancestor "$t" HEAD 2>/dev/null || continue
+            v="${t#v}"
+            [ "$v" = "$base" ] && continue
+            smaller="$(printf '%s\n%s\n' "$v" "$base" | sort -V | head -1)"
+            if [ "$smaller" = "$v" ]; then prev="$t"; break; fi
+          done
+          if [ -n "$prev" ]; then
+            echo "上一个已发布 tag: $prev"
+            log="$(git log "${prev}..HEAD" -n 40 --no-merges --date=short --pretty=format:'- %s (%h)' "${PATHS[@]}" || true)"
+          else
+            echo "仓库里没有 v* tag，取最近提交"
+            log="$(git log -n 40 --no-merges --date=short --pretty=format:'- %s (%h)' "${PATHS[@]}" || true)"
+          fi
+          if [ -z "$log" ]; then
+            echo "tag 与 HEAD 之间没有非 CI 提交，回落到最近 30 条"
+            log="$(git log -n 30 --no-merges --date=short --pretty=format:'- %s (%h)' "${PATHS[@]}" || true)"
+          fi
+          [ -n "$log" ] || log="- 本次只有 CI / 工作流改动，没有功能变更"
+
+          {
+            echo "## ObtainX v${TAG}"
+            echo
+            echo "### 📝 本次更新"
+            echo
+            printf '%s\n' "$log"
+            echo
+          } > release_body.txt
+          echo "body_path=$(pwd)/release_body.txt" >> "$GITHUB_OUTPUT"
+          echo "---- body preview ----"
+          head -20 release_body.txt
+
+      - name: 上传至 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.tag.outputs.tag }}
+          name: v${{ steps.tag.outputs.tag }}
+          body_path: ${{ steps.body.outputs.body_path }}
+          prerelease: ${{ steps.tag.outputs.prerelease }}
+          generate_release_notes: false
+          append_body: false
+          fail_on_unmatched_files: false
+          files: dist/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.MY_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
