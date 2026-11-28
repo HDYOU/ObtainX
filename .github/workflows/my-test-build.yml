@@ -22,7 +22,7 @@ on:
         description: "只打某一个 ABI（留空则三个都打）"
         required: false
       pre:
-        description: "预发布（true / false，留空则按 tag 里的 .pre.N 自动判断）"
+        description: "预发布（true / false，留空则按 tag 里的 -pre.N 自动判断）"
         required: false
       ssh:
         description: "SSH connection to Actions"
@@ -439,9 +439,9 @@ jobs:
           if [ -n "${PRE_INPUT:-}" ]; then
             pre="$PRE_INPUT"
             echo "预发布取输入: $pre"
-          elif printf '%s' "$tag" | grep -qE '\.pre\.[0-9]+$'; then
+          elif printf '%s' "$tag" | grep -qE -- '-pre\.[0-9]+$'; then
             pre="true"
-            echo "预发布：tag 带 .pre.N 后缀"
+            echo "预发布：tag 带 -pre.N 后缀"
           else
             pre="false"
           fi
