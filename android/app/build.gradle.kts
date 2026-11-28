@@ -59,13 +59,21 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.bikram.obtainx"
+        applicationId = "dev.bikram.obtainx.you.v1"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
         versionCode = flutterVersionCode.toInt()
         versionName = flutterVersionName
+    }
+
+    packaging {
+        jniLibs {
+            // useLegacyPackaging = true：.so 以不压缩的旧布局原样打进 APK，
+            // 避免部分设备安装后加载 native 库失败。
+            useLegacyPackaging = true
+        }
     }
 
     flavorDimensions += "default"
