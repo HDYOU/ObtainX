@@ -10,10 +10,20 @@ pluginManagement {
 
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
+    // 官方仓库在前，下面再挂一串镜像/备用仓库：官方返回 429/超时时，
+    // Gradle 会按顺序继续到下一个仓库取同一个构件，不会直接失败。
     repositories {
         google()
         mavenCentral()
         gradlePluginPortal()
+        maven("https://plugins.gradle.org/m2")
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/public")
+        maven("https://maven.aliyun.com/repository/gradle-plugin")
+        maven("https://repo.huaweicloud.com/repository/maven/")
+        maven("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/")
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
+        maven("https://jitpack.io")
     }
 }
 
