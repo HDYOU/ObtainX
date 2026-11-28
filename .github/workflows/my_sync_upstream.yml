@@ -1,0 +1,223 @@
+# Sync this fork (HDYOU/ObtainX) with bikram-agarwal/ObtainX.
+# Task list migrated from PureLive-V5's my_sync_upstream.yml:
+#   - triggers: hourly schedule, manual dispatch (with `pre`), push to this file,
+#     and a star (`watch` → started) so a fresh fork can be kicked off by hand;
+#   - custom token chain MY_GITHUB_TOKEN → GH_PAT → SYNC_GITHUB_TOKEN → GITHUB_TOKEN,
+#     needed because GITHUB_TOKEN cannot trigger other workflows;
+#   - only acts when upstream has commits we do not have (`rev-list --count`);
+#   - rebase onto the selected upstream branch (linear history). When a rebase
+#     conflict cannot be resolved the job falls back to a hard reset on top of
+#     that branch: the fork's two my*.yml workflows are stashed in /tmp/my-sync,
+#     the tree is reset to upstream, then those two files are copied back and
+#     committed;
+#   - tag: v<pubspec version>, or .pre.N once that version was already released,
+#     with `pre` passed to my-test-build to mark the release as prerelease;
+#   - after the build is dispatched, old runs are pruned (keep the newest 3).
+name: Sync Upstream with Rebase
+
+permissions:
+  contents: write
+  actions: write
+
+on:
+  push:
+    paths:
+      - ".github/workflows/my_sync_upstream.yml"
+  schedule:
+    - cron: "20 * * * *"
+  workflow_dispatch:
+    inputs:
+      pre:
+        description: "预发布（true / false，留空则自动：版本号发过就按 .pre.N 打预发布）"
+        required: false
+  watch:
+    types: [started]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 签出（完整历史 + 自定义 token）
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          token: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: 配置 git 身份
+        run: |
+          git config user.name "${{ github.repository_owner }}"
+          git config user.email "${{ github.repository_owner }}@users.noreply.github.com"
+
+      # 上游分支选择规则：
+      #   上游只有 1 个分支 → 就是它；
+      #   有多个分支 → 只考虑「从主分支分出来」的分支（主分支当前 tip 是它的祖先），
+      #                其中提交时间最新的那个就是同步的上游分支；
+      #   都不满足则回落上游主分支。
+      - name: 检查上游分支（选出要同步的上游分支）
+        id: upstream
+        run: |
+          set -euo pipefail
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/bikram-agarwal/ObtainX.git
+          git fetch --prune upstream '+refs/heads/*:refs/remotes/upstream/*'
+          git remote set-head upstream -a >/dev/null 2>&1 || true
+
+          # 用 ls-remote 直接问上游有哪些分支，避免本地 refs/remotes 的杂项被算进去
+          mapfile -t all < <(git ls-remote --heads upstream \
+            | awk '{print $2}' | sed 's|^refs/heads/||' | sort)
+          upstream_main="$(git rev-parse --abbrev-ref upstream/HEAD 2>/dev/null | sed 's|^upstream/||' || true)"
+          [ -n "$upstream_main" ] || upstream_main=main
+          echo "上游分支数: ${#all[@]} → ${all[*]}（上游主分支: $upstream_main）"
+
+          if [ "${#all[@]}" -eq 1 ]; then
+            branch="${all[0]}"
+          else
+            branch=""
+            best=0
+            for b in "${all[@]}"; do
+              ref="refs/remotes/upstream/$b"
+              [ "$b" = "$upstream_main" ] && continue
+              # 只认「从主分支分出来」的：主分支 tip 必须是该分支的祖先
+              git merge-base --is-ancestor "refs/remotes/upstream/$upstream_main" "$ref" || continue
+              ts=$(git log -1 --format=%ct "$ref")
+              if [ "$ts" -gt "$best" ]; then best=$ts; branch=$b; fi
+            done
+            [ -n "$branch" ] || branch="$upstream_main"
+          fi
+          echo "同步的上游分支: $branch"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: 检查上游是否有新提交
+        id: check
+        run: |
+          set -euo pipefail
+          UB="${{ steps.upstream.outputs.branch }}"
+          git fetch --prune origin main
+          # 本地 main 严格对齐 origin/main，作为合并与推送的干净基线
+          git checkout -B main origin/main
+
+          behind=$(git rev-list --count HEAD.."upstream/$UB")
+          echo "behind=$behind"
+          if [ "$behind" -eq 0 ]; then
+            echo "has_update=false" >> "$GITHUB_OUTPUT"
+            echo "当前分支已包含上游最新提交，无更新"
+            exit 0
+          fi
+          echo "has_update=true" >> "$GITHUB_OUTPUT"
+          echo "上游有 $behind 个新提交待同步"
+
+      - name: 同步上游（rebase；冲突时重置到上游再回填 CI）
+        id: sync
+        if: ${{ steps.check.outputs.has_update == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          UB="${{ steps.upstream.outputs.branch }}"
+          TARGET="upstream/${UB}"
+          tmp=/tmp/my-sync
+          rm -rf "$tmp"; mkdir -p "$tmp"
+
+          # 本 fork 自己的两个工作流：rebase 或 reset 之后都要原样放回。
+          cp .github/workflows/my-test-build.yml .github/workflows/my_sync_upstream.yml "$tmp"/
+
+          if git rebase "$TARGET"; then
+            echo "::notice::rebase 成功：历史线性叠加在上游 ${UB} 之上"
+            mode=rebase
+          else
+            echo "::warning::rebase 出现冲突，改用 reset 方式同步"
+            git rebase --abort || true
+            # 回到干净基线，再整树对齐上游最新分支。
+            git checkout -f -B main origin/main
+            git reset --hard "$TARGET"
+            # 把 /tmp/my-sync 里的两个工作流原样回填并提交。
+            mkdir -p .github/workflows
+            cp "$tmp"/*.yml .github/workflows/
+            git add .github/workflows/my-test-build.yml .github/workflows/my_sync_upstream.yml
+            if git diff --cached --quiet; then
+              echo "::notice::回填后与上游一致，无需提交"
+            else
+              git commit -m "ci: keep ObtainX CI workflows on top of upstream ${UB} at $(git rev-parse --short "$TARGET")"
+            fi
+            mode=reset
+          fi
+
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          git log --oneline -3
+
+      - name: 推送
+        if: ${{ steps.check.outputs.has_update == 'true' }}
+        run: |
+          set -euo pipefail
+          # rebase 会重写历史，所以用带租约的强推：远端若已被别人改过则失败，
+          # 而不是悄悄覆盖。
+          git push --force-with-lease origin HEAD:main
+        env:
+          GITHUB_TOKEN: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: 读取版本号并计算 Tag（含 .pre.N 与预发布标记）
+        id: version
+        if: ${{ steps.check.outputs.has_update == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PRE_INPUT: ${{ inputs.pre }}
+        run: |
+          set -euo pipefail
+          full="$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' pubspec.yaml | head -1)"
+          base="${full%%+*}"
+          echo "base_tag=v${base}"
+
+          # 已经发过同一个版本号的 release 时，按 PureLive 的规则追加 .pre.N
+          release_tags="$(gh api --paginate "repos/${REPO}/releases" --jq '.[].tag_name' || true)"
+          count="$(printf '%s\n' "$release_tags" \
+            | { grep -E "^v${base//./\\.}(\\.pre\.[0-9]+)?$" || true; } | wc -l | tr -d ' ')"
+          echo "已存在匹配的 release 数: $count"
+
+          if [ "$count" -eq 0 ]; then
+            tag="v${base}"
+            auto_pre="false"
+          else
+            tag="v${base}.pre.${count}"
+            auto_pre="true"
+          fi
+
+          if [ -n "${PRE_INPUT:-}" ]; then
+            pre="$PRE_INPUT"
+          else
+            pre="$auto_pre"
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "pre=$pre" >> "$GITHUB_OUTPUT"
+          echo "最终 tag: $tag（prerelease=$pre）"
+
+      - name: 触发 my-test-build
+        if: ${{ steps.check.outputs.has_update == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRE: ${{ steps.version.outputs.pre }}
+        run: |
+          set -euo pipefail
+          echo "dispatch my-test-build.yml on ref=main with tag_name=$TAG pre=$PRE"
+          gh api --method POST -H "Accept: application/vnd.github+json" \
+            "/repos/${REPO}/actions/workflows/my-test-build.yml/dispatches" \
+            --input - <<EOF
+          {"ref":"main","inputs":{"tag_name":"${TAG}","pre":"${PRE}"}}
+          EOF
+
+      - name: 清理旧运行（保留最近 3 次）
+        if: always()
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          retain_days: 0
+          keep_minimum_runs: 3
