@@ -307,6 +307,8 @@
     "completeAppInstallationNotifChannel": "Завершение установки приложения",
     "checkingForUpdatesNotifChannel": "Проверка обновлений",
     "onlyCheckInstalledOrTrackOnlyApps": "Проверять обновления только у установленных или отслеживаемых приложений",
+    "forceAllowInsecureHttp": "Всегда разрешать небезопасные HTTP-запросы",
+    "forceAllowInsecureHttpHelp": "Каждый HTTP-клиент принимает любой сертификат, игнорируя переключатель приложения; действует для загрузок и запросов к источникам.",
     "supportFixedAPKURL": "Поддержка фиксированных URL-адресов APK",
     "selectX": "Выбрать {}",
     "parallelDownloads": "Использовать параллельные загрузки",

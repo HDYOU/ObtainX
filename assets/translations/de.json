@@ -307,6 +307,8 @@
     "completeAppInstallationNotifChannel": "App-Installation abschließen",
     "checkingForUpdatesNotifChannel": "Nach Aktualisierungen suchen",
     "onlyCheckInstalledOrTrackOnlyApps": "Nur mit „Nur nachverfolgen“ markierte und installierte Apps auf Aktualisierungen prüfen",
+    "forceAllowInsecureHttp": "Unsichere HTTP-Anfragen immer zulassen",
+    "forceAllowInsecureHttpHelp": "Jeder HTTP-Client akzeptiert jedes Zertifikat, unabhängig vom Schalter der App; gilt für Downloads und Quellabrufe.",
     "supportFixedAPKURL": "Unterstützung von festen APK-URLs",
     "selectX": "{} wählen",
     "parallelDownloads": "Parallele Downloads erlauben",

@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "App-installatie voltooien",
     "checkingForUpdatesNotifChannel": "Controleren op updates",
     "onlyCheckInstalledOrTrackOnlyApps": "Alleen geïnstalleerde apps en 'Alleen volgen' controleren op updates",
+    "forceAllowInsecureHttp": "Altijd onveilige HTTP-verzoeken toestaan",
+    "forceAllowInsecureHttpHelp": "Elke HTTP-client accepteert elk certificaat, ongeacht de schakelaar van de app; geldt voor downloads en bronopvragingen.",
     "supportFixedAPKURL": "Vaste APK-URL's ondersteunen",
     "selectX": "{} selecteren",
     "parallelDownloads": "Parallelle installaties toestaan",

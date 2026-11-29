@@ -313,6 +313,8 @@
     "completeAppInstallationNotifChannel": "アプリのインストールを完了する",
     "checkingForUpdatesNotifChannel": "アップデートを確認中",
     "onlyCheckInstalledOrTrackOnlyApps": "インストール済みのアプリと「追跡のみ」のアプリのアップデートのみを確認する",
+    "forceAllowInsecureHttp": "常に安全でないHTTPリクエストを許可する",
+    "forceAllowInsecureHttpHelp": "すべてのHTTPクライアントがあらゆる証明書を受け入れ、アプリごとのスイッチを無視します。ダウンロードとソース取得の両方に適用されます。",
     "supportFixedAPKURL": "固定されたAPKのURLをサポートする",
     "selectX": "選択：{}",
     "parallelDownloads": "並行ダウンロードを許可する",

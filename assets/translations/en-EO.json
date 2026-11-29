@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Kompleta apo instalado",
     "checkingForUpdatesNotifChannel": "Serĉante ĝisdatigojn",
     "onlyCheckInstalledOrTrackOnlyApps": "Nur serĉi la ĝisdatigojn de instalitaj kaj 'nur sekvitaj' apoj",
+    "forceAllowInsecureHttp": "Always allow insecure HTTP requests",
+    "forceAllowInsecureHttpHelp": "Every HTTP client accepts any certificate, ignoring each app's own switch. Downloads and source lookups both use it.",
     "supportFixedAPKURL": "Taskiĝo de la fiksaj APK URLj",
     "selectX": "Selekti {}",
     "parallelDownloads": "Permesi dumajn elŝutojn",

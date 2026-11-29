@@ -332,6 +332,8 @@
     "completeAppInstallationNotifChannel": "完成应用安装",
     "checkingForUpdatesNotifChannel": "正在检查更新",
     "onlyCheckInstalledOrTrackOnlyApps": "只检查已安装和“仅追踪”的应用",
+    "forceAllowInsecureHttp": "全局强制允许不安全的 HTTP 请求",
+    "forceAllowInsecureHttpHelp": "所有 HTTP 客户端都接受任意证书，忽略各应用自己的开关；下载与源抓取都适用。",
     "supportFixedAPKURL": "支持固定的 APK 文件链接",
     "selectX": "选择{}",
     "parallelDownloads": "启用并行下载",

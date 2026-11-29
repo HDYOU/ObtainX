@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Dokončit instalaci aplikace",
     "checkingForUpdatesNotifChannel": "Zkontrolovat aktualizace",
     "onlyCheckInstalledOrTrackOnlyApps": "Aktualizace kontrolovat pouze u nainstalovaných a sledovaných aplikací",
+    "forceAllowInsecureHttp": "Vždy povolit nezabezpečené požadavky HTTP",
+    "forceAllowInsecureHttpHelp": "Každý HTTP klient přijme libovolný certifikát bez ohledu na přepínač aplikace; platí pro stahování i načítání zdrojů.",
     "supportFixedAPKURL": "Odhadnout novější verzi na základě prvních třiceti číslic kontrolního součtu adresy URL APK, pokud není podporována jinak",
     "selectX": "Vybrat {}",
     "parallelDownloads": "Povolit souběžné stahování",

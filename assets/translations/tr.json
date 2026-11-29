@@ -307,6 +307,8 @@
     "completeAppInstallationNotifChannel": "Uygulama yüklemesini tamamla",
     "checkingForUpdatesNotifChannel": "Güncellemeler denetleniyor",
     "onlyCheckInstalledOrTrackOnlyApps": "Yalnızca yüklü ve 'sadece takip edilen' uygulamaların güncellemesini denetle",
+    "forceAllowInsecureHttp": "Güvenli olmayan HTTP isteklerine her zaman izin ver",
+    "forceAllowInsecureHttpHelp": "Her HTTP istemcisi, uygulamanın kendi anahtarına bakmaksızın her sertifikayı kabul eder; indirmeler ve kaynak sorguları için geçerlidir.",
     "supportFixedAPKURL": "Sabit APK URL'lerini destekle",
     "selectX": "{}'yi seç",
     "parallelDownloads": "Paralel indirmelere izin ver",

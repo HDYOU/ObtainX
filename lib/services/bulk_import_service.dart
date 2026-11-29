@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:obtainium/app_sources/apkmirror.dart';
 import 'package:obtainium/app_sources/github.dart';
+import 'package:obtainium/http/insecure_http_policy.dart';
 import 'package:obtainium/providers/settings_provider.dart';
 import 'package:obtainium/services/host_request_gate.dart';
 import 'package:obtainium/services/html_parse_isolate.dart';
@@ -456,7 +457,10 @@ class BulkImportService {
 
     final queue = await StoreLookupQueue.forDevice();
     final chunkSize = queue.concurrency;
-    final client = IOClient(HttpClient()..maxConnectionsPerHost = chunkSize);
+    final HttpClient apkPureRaw = HttpClient()
+      ..maxConnectionsPerHost = chunkSize;
+    InsecureHttpPolicy.apply(apkPureRaw);
+    final client = IOClient(apkPureRaw);
     const headers = {
       'Ual-Access-Businessid': 'projecta',
       'Ual-Access-ProjectA': '{"device_info":{"os_ver":"30"}}',
@@ -560,6 +564,7 @@ class BulkImportService {
     final chunkSize = queue.concurrency;
     final HttpClient rawHttpClient = HttpClient()
       ..maxConnectionsPerHost = chunkSize;
+    InsecureHttpPolicy.apply(rawHttpClient);
     final http.Client client = IOClient(rawHttpClient);
     try {
       for (
@@ -828,6 +833,7 @@ class BulkImportService {
     final Uri indexUri = Uri.parse(_izzyOnDroidRepoIndexUrl);
 
     final HttpClient indexRawClient = HttpClient();
+    InsecureHttpPolicy.apply(indexRawClient);
     final http.Client indexClient = IOClient(indexRawClient);
 
     try {

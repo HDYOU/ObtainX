@@ -261,6 +261,8 @@
     "obtainiumMustBeOpenToInstallApps": "Το ObtainX πρέπει να είναι ανοιχτό για εγκατάσταση εφαρμογών",
     "ok": "Εντάξει",
     "onlyCheckInstalledOrTrackOnlyApps": "Έλεγχος ενημερώσεων μόνο για εγκατεστημένες εφαρμογές και εφαρμογές «μόνο παρακολούθηση»",
+    "forceAllowInsecureHttp": "Να επιτρέπονται πάντα μη ασφαλή αιτήματα HTTP",
+    "forceAllowInsecureHttpHelp": "Κάθε πελάτης HTTP δέχεται οποιοδήποτε πιστοποιητικό, αγνοώντας τον διακόπτη της εφαρμογής· ισχύει για λήψεις και ανακτήσεις πηγών.",
     "onlyWorksWithNonVersionDetectApps": "Λειτουργεί μόνο για εφαρμογές με απενεργοποιημένη ανίχνευση έκδοσης.",
     "openApp": "Άνοιγμα {}",
     "overrideSource": "Παράκαμψη πηγής",

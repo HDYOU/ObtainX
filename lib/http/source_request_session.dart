@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:obtainium/http/insecure_http_policy.dart';
 import 'package:obtainium/http/response_bytes.dart';
 
 /// Connection and repository-response ownership for one update operation.
@@ -33,11 +34,14 @@ class SourceRequestSession {
   }
 
   HttpClient clientFor(bool allowInsecure) {
-    return _clients.putIfAbsent(allowInsecure, () {
+    // One client per effective policy, so the global override shares clients
+    // with a per-app switch that asked for the same thing.
+    final bool effectiveInsecure = allowInsecure || InsecureHttpPolicy.force;
+    return _clients.putIfAbsent(effectiveInsecure, () {
       final client = HttpClient()
         ..maxConnectionsPerHost = 8
         ..connectionTimeout = sourceConnectionTimeout;
-      if (allowInsecure) {
+      if (effectiveInsecure) {
         client.badCertificateCallback = (_, _, _) => true;
       }
       return client;

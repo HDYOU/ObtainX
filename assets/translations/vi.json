@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Hoàn tất cài đặt ứng dụng",
     "checkingForUpdatesNotifChannel": "Đang kiểm tra cập nhật",
     "onlyCheckInstalledOrTrackOnlyApps": "Chỉ kiểm tra cập nhật các ứng dụng đã cài đặt và Chỉ theo dõi",
+    "forceAllowInsecureHttp": "Luôn cho phép yêu cầu HTTP không an toàn",
+    "forceAllowInsecureHttpHelp": "Mọi ứng dụng khách HTTP chấp nhận mọi chứng chỉ, bỏ qua công tắc của từng ứng dụng; áp dụng cho tải xuống và truy vấn nguồn.",
     "supportFixedAPKURL": "Hỗ trợ URL APK cố định",
     "selectX": "Lựa chọn {}",
     "parallelDownloads": "Cho phép tải đa luồng",

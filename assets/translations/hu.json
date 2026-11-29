@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Teljes alkalmazástelepítés",
     "checkingForUpdatesNotifChannel": "Frissítések ellenőrzése",
     "onlyCheckInstalledOrTrackOnlyApps": "Csak a telepített és a csak nyomon követhető alkalmazások frissítéseinek ellenőrzése",
+    "forceAllowInsecureHttp": "Nem biztonságos HTTP-kérések mindig engedélyezése",
+    "forceAllowInsecureHttpHelp": "Minden HTTP-kliens elfogad bármilyen tanúsítványt, az app kapcsolójától függetlenül; letöltésekre és forráslekérdezésekre is vonatkozik.",
     "supportFixedAPKURL": "Támogatja a rögzített APK-webcímeket",
     "selectX": "{} kiválasztása",
     "parallelDownloads": "Párhuzamos letöltések engedélyezése",

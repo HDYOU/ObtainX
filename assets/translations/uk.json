@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Завершення встановлення застосунку",
     "checkingForUpdatesNotifChannel": "Перевірка оновлень",
     "onlyCheckInstalledOrTrackOnlyApps": "Перевіряти лише встановлені та застосунки, які відстежуються для оновлень",
+    "forceAllowInsecureHttp": "Завжди дозволяти незахищені HTTP-запити",
+    "forceAllowInsecureHttpHelp": "Кожен HTTP-клієнт приймає будь-який сертифікат, ігноруючи перемикач застосунку; діє для завантажень і запитів до джерел.",
     "supportFixedAPKURL": "Підтримка фіксованих посилань на APK",
     "selectX": "Вибрати {}",
     "parallelDownloads": "Дозволити паралельні завантаження",

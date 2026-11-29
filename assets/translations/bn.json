@@ -261,6 +261,8 @@
     "obtainiumMustBeOpenToInstallApps": "অ্যাপ ইনস্টল করার জন্য ObtainX খোলা থাকতে হবে",
     "ok": "ঠিক আছে",
     "onlyCheckInstalledOrTrackOnlyApps": "কেবল ইনস্টল করা এবং ট্র্যাক-অনলি অ্যাপের আপডেট চেক করুন",
+    "forceAllowInsecureHttp": "সবসময় অনিরাপদ HTTP অনুরোধের অনুমতি দিন",
+    "forceAllowInsecureHttpHelp": "প্রতিটি HTTP ক্লায়েন্ট যেকোনো সার্টিফিকেট গ্রহণ করে, অ্যাপের নিজস্ব সুইচ উপেক্ষা করে; ডাউনলোড ও সোর্স অনুসন্ধানে প্রযোজ্য।",
     "onlyWorksWithNonVersionDetectApps": "শুধুমাত্র ভার্সন ডিটেকশন নিষ্ক্রিয় থাকা অ্যাপগুলোর জন্য কাজ করে।",
     "openApp": "{} খুলুন",
     "overrideSource": "সোর্স ওভাররাইড করুন",

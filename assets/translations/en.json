@@ -332,6 +332,8 @@
     "completeAppInstallationNotifChannel": "Complete app installation",
     "checkingForUpdatesNotifChannel": "Checking for updates",
     "onlyCheckInstalledOrTrackOnlyApps": "Only check installed and track-only apps for updates",
+    "forceAllowInsecureHttp": "Always allow insecure HTTP requests",
+    "forceAllowInsecureHttpHelp": "Every HTTP client accepts any certificate, ignoring each app's own switch. Downloads and source lookups both use it.",
     "supportFixedAPKURL": "Support fixed APK URLs",
     "selectX": "Select {}",
     "parallelDownloads": "Allow parallel downloads",

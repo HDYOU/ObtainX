@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Selesaikan pemasangan aplikasi",
     "checkingForUpdatesNotifChannel": "Memeriksa pembaruan",
     "onlyCheckInstalledOrTrackOnlyApps": "Hanya periksa aplikasi yang dipasang dan ditandai 'Pelacakan Saja' untuk pembaruan",
+    "forceAllowInsecureHttp": "Selalu izinkan permintaan HTTP yang tidak aman",
+    "forceAllowInsecureHttpHelp": "Setiap klien HTTP menerima sertifikat apa pun, mengabaikan sakelar aplikasi; berlaku untuk unduhan dan pengambilan sumber.",
     "supportFixedAPKURL": "Mendukung URL APK tetap",
     "selectX": "Pilih {}",
     "parallelDownloads": "Izinkan mengunduh paralel",

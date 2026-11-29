@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Dovršite instalaciju aplikacije",
     "checkingForUpdatesNotifChannel": "Tražim moguće nadogradnje",
     "onlyCheckInstalledOrTrackOnlyApps": "Isključivo provjerite ažuriranje za instalirane i aplikacije 'samo za praćenje'",
+    "forceAllowInsecureHttp": "Uvijek dozvoli nesigurne HTTP zahtjeve",
+    "forceAllowInsecureHttpHelp": "Svaki HTTP klijent prihvata bilo koji certifikat, bez obzira na prekidač aplikacije; vrijedi za preuzimanja i dohvaćanje izvora.",
     "supportFixedAPKURL": "Podržite fiksne APK URL-ove",
     "selectX": "Izaberite {}",
     "parallelDownloads": "Dozvoli paralelna preuzimanja",

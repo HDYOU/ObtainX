@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Færdiggør app-installation",
     "checkingForUpdatesNotifChannel": "Tjekker for opdateringer",
     "onlyCheckInstalledOrTrackOnlyApps": "Tjek kun installerede og 'Følg Kun'-apps for opdateringer",
+    "forceAllowInsecureHttp": "Tillad altid usikre HTTP-anmodninger",
+    "forceAllowInsecureHttpHelp": "Hver HTTP-klient accepterer ethvert certifikat uanset appens egen kontakt; gælder for downloads og kildeopslag.",
     "supportFixedAPKURL": "Understøt fikserede APK-URL'er",
     "selectX": "Vælg {}",
     "parallelDownloads": "Tillad samtidige overførsler",

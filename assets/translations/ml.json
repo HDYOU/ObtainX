@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "ആപ്പ് ഇൻസ്റ്റാളേഷൻ പൂർത്തിയാക്കുക",
     "checkingForUpdatesNotifChannel": "അപ്‌ഡേറ്റുകൾ പരിശോധിക്കുന്നു",
     "onlyCheckInstalledOrTrackOnlyApps": "ഇൻസ്റ്റാൾ ചെയ്തതും ട്രാക്ക്-മാത്രം ആപ്പുകളും മാത്രം അപ്‌ഡേറ്റുകൾക്കായി പരിശോധിക്കുക",
+    "forceAllowInsecureHttp": "എല്ലായ്പ്പോഴും സുരക്ഷിതമല്ലാത്ത HTTP അഭ്യർത്ഥനകൾ അനുവദിക്കുക",
+    "forceAllowInsecureHttpHelp": "ഓരോ HTTP ക്ലയന്റും ഏത് സർട്ടിഫിക്കറ്റും സ്വീകരിക്കും, ആപ്പിന്റെ സ്വിച്ച് അവഗണിച്ച്; ഡൗൺലോഡുകൾക്കും സോഴ്സ് ലുക്കപ്പുകൾക്കും ബാധകം.",
     "supportFixedAPKURL": "സ്ഥിരമായ APK URL-കളെ പിന്തുണയ്ക്കുക",
     "selectX": "{} തിരഞ്ഞെടുക്കുക",
     "parallelDownloads": "പാരലൽ ഡൗൺലോഡുകൾ അനുവദിക്കുക",

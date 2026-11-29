@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "앱 설치 완료",
     "checkingForUpdatesNotifChannel": "업데이트 확인 중",
     "onlyCheckInstalledOrTrackOnlyApps": "설치된 앱과 추적 전용 앱만 업데이트 확인",
+    "forceAllowInsecureHttp": "항상 안전하지 않은 HTTP 요청 허용",
+    "forceAllowInsecureHttpHelp": "모든 HTTP 클라이언트가 앱별 스위치와 무관하게 어떤 인증서든 허용합니다. 다운로드와 소스 조회 모두에 적용됩니다.",
     "supportFixedAPKURL": "고정 APK URL 지원",
     "selectX": "{} 선택",
     "parallelDownloads": "병렬 다운로드 허용",

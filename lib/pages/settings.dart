@@ -1074,6 +1074,7 @@ class _UpdatesSection extends StatelessWidget {
     sp.checkOnStart,
     sp.checkUpdateOnDetailPage,
     sp.onlyCheckInstalledOrTrackOnlyApps,
+    sp.forceAllowInsecureHttp,
     sp.removeOnExternalUninstall,
     sp.parallelDownloads,
     sp.includePrereleasesByDefault,
@@ -1263,6 +1264,27 @@ class _UpdatesSection extends StatelessWidget {
         title: Text(tr('onlyCheckInstalledOrTrackOnlyApps')),
         value: sp.onlyCheckInstalledOrTrackOnlyApps,
         onChanged: (bool value) => sp.onlyCheckInstalledOrTrackOnlyApps = value,
+      ),
+      // Blanket override for the per-app switch: clients are created deep in
+      // the HTTP layer, which has no settings to consult.
+      ListTile(
+        key: const ValueKey<String>('force_allow_insecure_http'),
+        title: Text(tr('forceAllowInsecureHttp')),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HelpHintIcon(
+              message: tr('forceAllowInsecureHttpHelp'),
+              padding: EdgeInsets.zero,
+            ),
+            AppSwitch(
+              semanticLabel: tr('forceAllowInsecureHttp'),
+              value: sp.forceAllowInsecureHttp,
+              onChanged: (bool value) => sp.forceAllowInsecureHttp = value,
+            ),
+          ],
+        ),
+        onTap: () => sp.forceAllowInsecureHttp = !sp.forceAllowInsecureHttp,
       ),
     ];
   }

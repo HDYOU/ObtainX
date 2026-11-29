@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "نصب کامل برنامه",
     "checkingForUpdatesNotifChannel": "بررسی به‌روزرسانی‌ها",
     "onlyCheckInstalledOrTrackOnlyApps": "فقط برنامه های نصب شده و فقط ردیابی را برای به روز رسانی بررسی کنید",
+    "forceAllowInsecureHttp": "همیشه درخواست‌های HTTP ناامن را مجاز کنید",
+    "forceAllowInsecureHttpHelp": "هر کلاینت HTTP هر گواهی‌نامه‌ای را می‌پذیرد و سوئیچ برنامه را نادیده می‌گیرد؛ برای دانلودها و واکشی منابع اعمال می‌شود.",
     "supportFixedAPKURL": "پشتیبانی از URL های APK ثابت",
     "selectX": "انتخاب کنید {}",
     "parallelDownloads": "اجازه دانلود موازی",

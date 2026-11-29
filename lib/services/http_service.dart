@@ -16,6 +16,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:obtainium/custom_errors.dart';
+import 'package:obtainium/http/insecure_http_policy.dart';
 import 'package:obtainium/http/obtainx_user_agent.dart';
 import 'package:obtainium/http/response_bytes.dart';
 import 'package:obtainium/services/pinned_certificates.dart';
@@ -111,9 +112,15 @@ class HttpService {
     return securityContext;
   }
 
+  /// Whether a client asked for by [insecure] must accept any certificate:
+  /// the caller's per-app flag, or the global "Always allow insecure HTTP
+  /// requests" setting, which outranks it.
+  static bool allowsInsecure(bool insecure) =>
+      insecure || InsecureHttpPolicy.force;
+
   HttpClient createHttpClient(bool insecure) {
     final client = HttpClient()..connectionTimeout = sourceConnectionTimeout;
-    if (insecure) {
+    if (allowsInsecure(insecure)) {
       client.badCertificateCallback = (
         X509Certificate cert,
         String host,
@@ -142,11 +149,13 @@ class HttpService {
     if (securityContext == null) return createHttpClient(insecure);
     final client = HttpClient(context: securityContext)
       ..connectionTimeout = sourceConnectionTimeout;
-    if (insecure) {
+    if (allowsInsecure(insecure)) {
       client.badCertificateCallback =
           (X509Certificate cert, String host, int port) {
-            // Pinned sites (and subdomains of a pinned root) must still
-            // reject bad certificates even when insecure mode is enabled.
+            // The global override accepts anything; otherwise pinned sites
+            // (and subdomains of a pinned root) must still reject bad
+            // certificates even when insecure mode is enabled.
+            if (InsecureHttpPolicy.force) return true;
             return !(pinningOn && isPinnedHost(host));
           };
     }

@@ -34,6 +34,7 @@ import 'package:obtainium/main.dart';
 import 'package:obtainium/pages/apps.dart';
 import 'package:obtainium/pages/settings.dart';
 import 'package:obtainium/pages/update_health.dart';
+import 'package:obtainium/http/insecure_http_policy.dart';
 import 'package:obtainium/providers/apps_provider.dart';
 import 'package:obtainium/providers/logs_provider.dart';
 import 'package:obtainium/providers/settings_provider.dart';
@@ -306,6 +307,7 @@ Future<String?> _checkPlayStoreAvailability(String packageId) async {
   for (final candidate in candidates) {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
+    InsecureHttpPolicy.apply(client);
     try {
       final uri = Uri.parse(
         'https://play.google.com/store/apps/details?id=$candidate&hl=en&gl=US',

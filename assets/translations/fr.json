@@ -332,6 +332,8 @@
     "completeAppInstallationNotifChannel": "Terminer l'installation de l'application",
     "checkingForUpdatesNotifChannel": "Recherche de mises à jour",
     "onlyCheckInstalledOrTrackOnlyApps": "Rechercher uniquement les applications installées ou en « suivi uniquement »",
+    "forceAllowInsecureHttp": "Toujours autoriser les requêtes HTTP non sécurisées",
+    "forceAllowInsecureHttpHelp": "Chaque client HTTP accepte n'importe quel certificat, sans tenir compte du réglage de l'application ; s'applique aux téléchargements et aux requêtes de source.",
     "supportFixedAPKURL": "Prendre en charge les URL d'APK fixes",
     "selectX": "Sélectionner {}",
     "parallelDownloads": "Autoriser les téléchargements en parallèle",

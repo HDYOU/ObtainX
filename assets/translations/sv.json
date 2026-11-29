@@ -306,6 +306,8 @@
     "completeAppInstallationNotifChannel": "Fullständig appinstallation",
     "checkingForUpdatesNotifChannel": "Kollar efter uppdateringar",
     "onlyCheckInstalledOrTrackOnlyApps": "Kontrollera bara installerade appar och endast spårbara appar för uppdateringar",
+    "forceAllowInsecureHttp": "Tillåt alltid osäkra HTTP-förfrågningar",
+    "forceAllowInsecureHttpHelp": "Varje HTTP-klient accepterar vilket certifikat som helst, oavsett appens egen switch; gäller nedladdningar och källhämtningar.",
     "supportFixedAPKURL": "Stöd fasta APK-webbadresser",
     "selectX": "Välj {}",
     "parallelDownloads": "Tillåt parallella nedladdningar",

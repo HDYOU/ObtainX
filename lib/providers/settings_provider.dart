@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:obtainium/app_sources/github.dart';
 import 'package:obtainium/custom_errors.dart';
+import 'package:obtainium/http/insecure_http_policy.dart';
 import 'package:obtainium/locale_resolution.dart';
 import 'package:obtainium/main.dart';
 import 'package:obtainium/providers/apps_provider.dart';
@@ -45,6 +46,9 @@ bool _treatNewAssetSameVersionAsUpdateMirror = false;
 
 const String treatNewAssetSameVersionAsUpdateKey =
     'treatNewAssetSameVersionAsUpdate';
+
+/// Pref key for the "Always allow insecure HTTP requests" setting.
+const String forceAllowInsecureHttpKey = 'forceAllowInsecureHttp';
 
 bool get activeGlobalTreatNewAssetSameVersionAsUpdate =>
     _treatNewAssetSameVersionAsUpdateMirror;
@@ -316,6 +320,7 @@ class SettingsProvider with ChangeNotifier {
       _treatNewAssetSameVersionAsUpdateMirror =
           treatNewAssetSameVersionAsUpdate;
       _tactileFeedbackEnabled = tactileFeedbackEnabled;
+      InsecureHttpPolicy.force = forceAllowInsecureHttp;
       HttpService.setDefaultCertificatePinning(enableCertificatePinning);
       notifyListeners();
       return;
@@ -340,6 +345,7 @@ class SettingsProvider with ChangeNotifier {
     _tactileFeedbackEnabled = prefs?.getBool('tactileFeedbackEnabled') ?? true;
     _globalApkFilterRegExMirror = globalApkFilterRegEx;
     _treatNewAssetSameVersionAsUpdateMirror = treatNewAssetSameVersionAsUpdate;
+    InsecureHttpPolicy.force = forceAllowInsecureHttp;
     HttpService.setDefaultCertificatePinning(enableCertificatePinning);
     _settingsInitialized = true;
     notifyListeners();
@@ -408,6 +414,17 @@ class SettingsProvider with ChangeNotifier {
   set treatNewAssetSameVersionAsUpdate(bool val) {
     prefs?.setBool(treatNewAssetSameVersionAsUpdateKey, val);
     _treatNewAssetSameVersionAsUpdateMirror = val;
+    notifyListeners();
+  }
+
+  /// Forces every HTTP client to accept any certificate, ignoring each app's
+  /// own "Allow insecure HTTP requests" switch. Off by default.
+  bool get forceAllowInsecureHttp =>
+      prefs?.getBool(forceAllowInsecureHttpKey) ?? false;
+
+  set forceAllowInsecureHttp(bool val) {
+    prefs?.setBool(forceAllowInsecureHttpKey, val);
+    InsecureHttpPolicy.force = val;
     notifyListeners();
   }
 
