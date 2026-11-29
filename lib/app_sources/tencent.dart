@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:obtainium/custom_errors.dart';
 import 'package:obtainium/providers/source_provider.dart';
+import 'package:obtainium/utils/url_utils.dart';
 
 class Tencent extends AppSource {
   @override
@@ -72,7 +73,7 @@ class Tencent extends AppSource {
     final appName = appDetail['name']?.toString() ?? appId;
     final author = appDetail['developer']?.toString() ?? '';
     final apkName =
-        Uri.parse(apkUrl).queryParameters['fsname'] ?? '${appId}_$version.apk';
+        queryParameterValue(apkUrl, 'fsname') ?? '${appId}_$version.apk';
 
     final iconUrl = appDetail['icon']?.toString();
     int? apkSizeBytes;

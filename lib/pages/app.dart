@@ -26,6 +26,7 @@ import 'package:obtainium/theme/app_form_field_styles.dart';
 import 'package:obtainium/theme/app_page_icon_colors.dart';
 import 'package:obtainium/theme/app_theme_accent.dart';
 import 'package:obtainium/utils/format_utils.dart';
+import 'package:obtainium/utils/url_utils.dart';
 import 'package:obtainium/widgets/app_toast.dart';
 import 'package:obtainium/widgets/help_hint_icon.dart';
 import 'package:obtainium/custom_errors.dart';
@@ -2392,8 +2393,7 @@ class _AppPageState extends State<AppPage> with WidgetsBindingObserver {
                 url.startsWith('ftps://'))) {
               return NavigationDecision.prevent;
             }
-            final String lastPathSegment =
-                Uri.tryParse(url)?.pathSegments.lastOrNull ?? '';
+            final String lastPathSegment = lastUrlPathSegment(url);
             final int extensionStart = lastPathSegment.lastIndexOf('.');
             if (extensionStart > 0 &&
                 _webViewDownloadExtensions.contains(

@@ -184,6 +184,9 @@ abstract class AppSource {
       url,
       additionalSettingsPlusSourceConfig,
     );
+    // Prefetch modifiers append query parameters to URLs that may already
+    // contain a stray percent sign (see [escapeStrayPercent]).
+    url = escapeStrayPercent(url);
     final method = postBody == null ? 'GET' : 'POST';
     final requestHeaders = await getRequestHeaders(
       additionalSettingsPlusSourceConfig,

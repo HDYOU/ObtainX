@@ -41,6 +41,7 @@ import 'package:obtainium/providers/apps_provider_updates.dart';
 import 'package:obtainium/utils/bg_update_guards.dart';
 import 'package:obtainium/utils/cache_dir_utils.dart';
 import 'package:obtainium/utils/translation_loader.dart';
+import 'package:obtainium/utils/url_utils.dart';
 import 'package:obtainium/version/app_version.dart';
 export 'package:obtainium/version/app_version.dart';
 
@@ -509,11 +510,10 @@ String? sanitizeDownloadFileName(String? rawFileName) {
           (fileName.startsWith("'") && fileName.endsWith("'")))) {
     fileName = fileName.substring(1, fileName.length - 1);
   }
-  try {
-    fileName = Uri.decodeComponent(fileName);
-  } on FormatException {
-    // Keep the server-provided text when percent encoding is malformed.
-  }
+  // The server's own file name may mix raw non-ASCII text with percent
+  // escapes, which makes Uri.decodeComponent throw an ArgumentError rather
+  // than a FormatException.
+  fileName = decodeUrlComponent(fileName);
   fileName = fileName.replaceAll(r'\', '/').split('/').last.trim();
   fileName = fileName
       .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '')

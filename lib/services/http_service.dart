@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:obtainium/custom_errors.dart';
 import 'package:obtainium/http/obtainx_user_agent.dart';
+import 'package:obtainium/utils/url_utils.dart';
 import 'package:obtainium/http/response_bytes.dart';
 import 'package:obtainium/services/pinned_certificates.dart';
 
@@ -198,7 +199,7 @@ class HttpService {
     bool? certificatePinning,
   }) async {
     certificatePinning ??= defaultCertificatePinning;
-    var currentUrl = Uri.parse(url);
+    var currentUrl = Uri.parse(escapeStrayPercent(url));
     var redirectCount = 0;
     List<Cookie> cookies = [];
     final bool allowInsecure = additionalSettings['allowInsecure'] == true;

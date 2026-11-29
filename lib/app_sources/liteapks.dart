@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart';
 import 'package:obtainium/custom_errors.dart';
 import 'package:obtainium/providers/source_provider.dart';
+import 'package:obtainium/utils/url_utils.dart';
 
 class LiteAPKs extends AppSource {
   LiteAPKs() {
@@ -112,7 +113,7 @@ class LiteAPKs extends AppSource {
                     ? segs.last
                     : l.split('/').where((s) => s.isNotEmpty).last;
                 return MapEntry<String, String>(
-                  Uri.decodeComponent(filename),
+                  decodeUrlComponent(filename),
                   '$l#$standardUrl',
                 );
               })

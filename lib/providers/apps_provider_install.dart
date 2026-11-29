@@ -38,6 +38,7 @@ import 'package:obtainium/providers/virustotal_provider.dart';
 import 'package:obtainium/services/artifact_file_work.dart';
 import 'package:obtainium/theme/app_dialog_theme.dart';
 import 'package:obtainium/utils/signing_cert_utils.dart';
+import 'package:obtainium/utils/url_utils.dart';
 import 'package:obtainium/widgets/app_toast.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -2670,8 +2671,9 @@ extension AppsProviderInstall on AppsProvider {
       final String url = urls[i];
       final String fileName = i == 0
           ? fileUrl.key
-          : (Uri.tryParse(url)?.pathSegments.lastOrNull ??
-                '${fileUrl.key}-split$i');
+          : (lastUrlPathSegment(url).isEmpty
+                ? '${fileUrl.key}-split$i'
+                : lastUrlPathSegment(url));
       // Keyed to the listing and URL, so two listings' downloads, or two
       // assets with one display name, never share a notification.
       final String notificationKey = '${app.listingKey}|$url';
