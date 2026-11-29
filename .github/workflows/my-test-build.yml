@@ -9,7 +9,9 @@
 #     per key, so parallel jobs never race on the same cache entry);
 #   - after the build the other ABI directories are deleted from the zip,
 #     the APK is re-aligned and re-signed, and both `unzip -l` and
-#     `aapt2 dump badging` are checked before anything is uploaded.
+#     `aapt2 dump badging` are checked before anything is uploaded;
+#   - the release notes are generated and translated by their own job that
+#     runs alongside the build, so publishing never waits for the AI call.
 name: my-test-build
 
 on:
@@ -392,30 +394,22 @@ jobs:
           path: ${{ env.PUB_CACHE }}
           key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
 
-  # 每次构建成功都发一次 Release：说明从 git 提交历史里取，跳过合并提交，
-  # 也跳过只动了两个 CI 工作流文件的提交（否则每次 CI 调整都会出现在更新日志里）。
-  upload-release:
+  # Release 说明的生成与翻译单独成 job，和打包并行跑：构建一结束说明就已经是中文，
+  # 发布 job 只负责上传，不再等构建完成后再算说明、再等一次 AI。
+  translate-release:
     runs-on: ubuntu-latest
-    needs:
-      - build-android
-    # 每个分支的推送都会构建，但只有 main 上的构建会发 Release（否则不同分支
-    # 的产物会抢同一个 v<pubspec 版本> 的 tag / 资产）；其它分支只出 artifact。
-    if: ${{ !cancelled() && needs.build-android.result == 'success' && github.ref == 'refs/heads/main' }}
-    permissions:
-      contents: write
+    timeout-minutes: 15
+    # 只有 main 会发 Release，其它分支没必要花 AI 调用去翻译。
+    if: ${{ github.ref == 'refs/heads/main' }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
-      - name: 签出代码（要完整历史与 tag 才能写说明）
+      - name: 签出代码（要完整历史与 tag 才能算区间）
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
-
-      - name: 下载所有 APK
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          pattern: ObtainX-*
-          merge-multiple: true
 
       - name: 计算 Tag 与预发布标记
         id: tag
@@ -481,10 +475,15 @@ jobs:
           fi
           [ -n "$log" ] || log="- 本次只有 CI / 工作流改动，没有功能变更"
 
+          # 构建时间按北京时间（UTC+8）写进说明，方便对照发布时刻。
+          build_time="$(python3 -c "from datetime import datetime, timedelta, timezone; print(datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M:%S'))")"
+
           {
             echo "## ObtainX v${TAG}"
             echo
             echo "### 📝 本次更新"
+            echo
+            echo "构建时间：${build_time}（UTC+8）"
             echo
             printf '%s\n' "$log"
             echo
@@ -493,23 +492,6 @@ jobs:
           echo "---- body preview ----"
           head -20 release_body.txt
 
-      - name: 翻译 Release 说明（可选，配置 AI_API_KEY 才生效）
-        # 供应商可自主选择：AI_PROVIDER 支持 openai / deepseek / zhipu / moonshot /
-        # qwen / siliconflow / gemini / doubao(ark) / ollama，或 AI_BASE_URL + AI_MODEL
-        # 指向任何 OpenAI 兼容端点。没配 key 时这一步直接跳过，说明保持英文原文。
-        env:
-          AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
-          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
-          AI_MODEL: ${{ vars.AI_MODEL }}
-        run: |
-          set -euo pipefail
-          python3 tool/translate-release-body.py || echo "::warning::翻译步骤失败，保留英文说明"
-
-      # Release 说明翻译：所有逻辑都内联在本文件里，不依赖外部 action / 额外脚本。
-      # 供应商可自主选择：AI_PROVIDER（openai/deepseek/zhipu/moonshot/qwen/siliconflow/
-      # gemini/doubao/ollama）或 AI_BASE_URL + AI_MODEL 指向任意 OpenAI 兼容端点；
-      # key 放 Secret AI_API_KEY，没配就跳过、说明保持英文；失败只告警不阻断发布。
       - name: 翻译 Release 说明（AI）
         env:
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
@@ -601,13 +583,46 @@ jobs:
           print(f"已用 {provider}/{model} 翻译 {idx} 条提交标题")
           PY
 
+      - name: 上传说明文件供发布 job 使用
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-body
+          path: release_body.txt
+          if-no-files-found: error
+
+  # 每次构建成功都发一次 Release：说明由 translate-release 提前算好并翻译，
+  # 这里只下载产物与说明、上传资产。
+  upload-release:
+    runs-on: ubuntu-latest
+    needs:
+      - build-android
+      - translate-release
+    # 每个分支的推送都会构建，但只有 main 上的构建会发 Release（否则不同分支
+    # 的产物会抢同一个 v<pubspec 版本> 的 tag / 资产）；其它分支只出 artifact。
+    if: ${{ !cancelled() && needs.build-android.result == 'success' && needs.translate-release.result == 'success' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: write
+    steps:
+      - name: 下载所有 APK
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: ObtainX-*
+          merge-multiple: true
+
+      - name: 下载 Release 说明
+        uses: actions/download-artifact@v4
+        with:
+          name: release-body
+          path: release-body
+
       - name: 上传至 Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.tag.outputs.tag }}
-          name: v${{ steps.tag.outputs.tag }}
-          body_path: ${{ steps.body.outputs.body_path }}
-          prerelease: ${{ steps.tag.outputs.prerelease }}
+          tag_name: v${{ needs.translate-release.outputs.tag }}
+          name: v${{ needs.translate-release.outputs.tag }}
+          body_path: release-body/release_body.txt
+          prerelease: ${{ needs.translate-release.outputs.prerelease }}
           generate_release_notes: false
           append_body: false
           fail_on_unmatched_files: false
