@@ -10,7 +10,7 @@
 #     that branch: the fork's two my*.yml workflows are stashed in /tmp/my-sync,
 #     the tree is reset to upstream, then those two files are copied back and
 #     committed;
-#   - tag: v<pubspec version>, or .pre.N once that version was already released,
+#   - tag: v<pubspec version>, or -pre.N once that version was already released,
 #     with `pre` passed to my-test-build to mark the release as prerelease;
 #   - after the build is dispatched, old runs are pruned (keep the newest 3).
 name: Sync Upstream with Rebase
@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
     inputs:
       pre:
-        description: "预发布（true / false，留空则自动：版本号发过就按 .pre.N 打预发布）"
+        description: "预发布（true / false，留空则自动：版本号发过就按 -pre.N 打预发布）"
         required: false
   watch:
     types: [started]
@@ -160,7 +160,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.MY_GITHUB_TOKEN || secrets.GH_PAT || secrets.SYNC_GITHUB_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: 读取版本号并计算 Tag（含 .pre.N 与预发布标记）
+      - name: 读取版本号并计算 Tag（含 -pre.N 与预发布标记）
         id: version
         if: ${{ steps.check.outputs.has_update == 'true' }}
         env:
@@ -173,17 +173,17 @@ jobs:
           base="${full%%+*}"
           echo "base_tag=v${base}"
 
-          # 已经发过同一个版本号的 release 时，按 PureLive 的规则追加 .pre.N
+          # 已经发过同一个版本号的 release 时，按 PureLive 的规则追加 -pre.N
           release_tags="$(gh api --paginate "repos/${REPO}/releases" --jq '.[].tag_name' || true)"
           count="$(printf '%s\n' "$release_tags" \
-            | { grep -E "^v${base//./\\.}(\\.pre\.[0-9]+)?$" || true; } | wc -l | tr -d ' ')"
+            | { grep -E "^v${base//./\\.}(-pre\.[0-9]+)?$" || true; } | wc -l | tr -d ' ')"
           echo "已存在匹配的 release 数: $count"
 
           if [ "$count" -eq 0 ]; then
             tag="v${base}"
             auto_pre="false"
           else
-            tag="v${base}.pre.${count}"
+            tag="v${base}-pre.${count}"
             auto_pre="true"
           fi
 
