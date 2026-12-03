@@ -9,7 +9,9 @@
 #     per key, so parallel jobs never race on the same cache entry);
 #   - after the build the other ABI directories are deleted from the zip,
 #     the APK is re-aligned and re-signed, and both `unzip -l` and
-#     `aapt2 dump badging` are checked before anything is uploaded.
+#     `aapt2 dump badging` are checked before anything is uploaded;
+#   - the release notes are generated and translated by their own job that
+#     runs alongside the build, so publishing never waits for the AI call.
 name: my-test-build
 
 on:
@@ -22,7 +24,7 @@ on:
         description: "只打某一个 ABI（留空则三个都打）"
         required: false
       pre:
-        description: "预发布（true / false，留空则按 tag 里的 .pre.N 自动判断）"
+        description: "预发布（true / false，留空则按 tag 里的 -pre.N 自动判断）"
         required: false
       ssh:
         description: "SSH connection to Actions"
@@ -392,30 +394,22 @@ jobs:
           path: ${{ env.PUB_CACHE }}
           key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
 
-  # 每次构建成功都发一次 Release：说明从 git 提交历史里取，跳过合并提交，
-  # 也跳过只动了两个 CI 工作流文件的提交（否则每次 CI 调整都会出现在更新日志里）。
-  upload-release:
+  # Release 说明的生成与翻译单独成 job，和打包并行跑：构建一结束说明就已经是中文，
+  # 发布 job 只负责上传，不再等构建完成后再算说明、再等一次 AI。
+  translate-release:
     runs-on: ubuntu-latest
-    needs:
-      - build-android
-    # 每个分支的推送都会构建，但只有 main 上的构建会发 Release（否则不同分支
-    # 的产物会抢同一个 v<pubspec 版本> 的 tag / 资产）；其它分支只出 artifact。
-    if: ${{ !cancelled() && needs.build-android.result == 'success' && github.ref == 'refs/heads/main' }}
-    permissions:
-      contents: write
+    timeout-minutes: 15
+    # 只有 main 会发 Release，其它分支没必要花 AI 调用去翻译。
+    if: ${{ github.ref == 'refs/heads/main' }}
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
-      - name: 签出代码（要完整历史与 tag 才能写说明）
+      - name: 签出代码（要完整历史与 tag 才能算区间）
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
-
-      - name: 下载所有 APK
-        uses: actions/download-artifact@v4
-        with:
-          path: dist
-          pattern: ObtainX-*
-          merge-multiple: true
 
       - name: 计算 Tag 与预发布标记
         id: tag
@@ -439,21 +433,18 @@ jobs:
           if [ -n "${PRE_INPUT:-}" ]; then
             pre="$PRE_INPUT"
             echo "预发布取输入: $pre"
-          elif printf '%s' "$tag" | grep -qE '\.pre\.[0-9]+$'; then
+          elif printf '%s' "$tag" | grep -qE -- '-pre\.[0-9]+$'; then
             pre="true"
-            echo "预发布：tag 带 .pre.N 后缀"
+            echo "预发布：tag 带 -pre.N 后缀"
           else
             pre="false"
           fi
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
 
       - name: 从提交历史生成 Release 说明
-        id: body
-        env:
-          TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
-          PATHS=(-- . ':(exclude).github/workflows/my-test-build.yml' ':(exclude).github/workflows/my_sync_upstream.yml')
+          PATHS=(-- . ':(exclude).github/**')
 
           # 取「上一个已发布版本」的 tag：必须可从 HEAD 到达，且版本号严格小于当前版本。
           # 不能用 git describe —— 仓库里有一堆 *-Preview-* 老 tag，describe 会挑到它们，
@@ -481,35 +472,187 @@ jobs:
           fi
           [ -n "$log" ] || log="- 本次只有 CI / 工作流改动，没有功能变更"
 
+          # 构建时间按北京时间（UTC+8）写进说明，方便对照发布时刻。
+          build_time="$(python3 -c "from datetime import datetime, timedelta, timezone; print(datetime.now(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M:%S'))")"
+
+          # 版本说明先单独生成；分支合并完成后由下一步汇总。
           {
-            echo "## ObtainX v${TAG}"
-            echo
-            echo "### 📝 本次更新"
+            echo "构建时间：${build_time}（UTC+8）"
             echo
             printf '%s\n' "$log"
             echo
+          } > release_history.md
+
+      - name: git 合并分支任务
+        run: |
+          # 实际合并所有其他 origin 分支，并生成 Release 的「合并说明」。
+          # 规则与构建 job 的“合并其他所有分支”一致：保留路径冲突取当前分支，
+          # 其他路径冲突/合并失败则放弃该分支；合并成功后提交，供后续步骤使用。
+          set -uo pipefail
+
+          git config user.name "${GITHUB_ACTOR:-HDYOU}"
+          git config user.email "${GITHUB_ACTOR:-HDYOU}@users.noreply.github.com"
+          OUT="merge_summary.md"
+          CURRENT="${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}"
+
+          # 这些路径永远不被其他分支覆盖。
+          KEPT_RE='^(.github|docs|fixtures)/|(^|/)test/'
+
+          BRANCHES="$(
+            git branch -r --format='%(refname:short)' \
+              | grep '^origin/' \
+              | sed 's|^origin/||' \
+              | grep -v '^HEAD$' \
+              | grep -vx "$CURRENT" \
+              | sed '/^$/d' \
+              | sort -u
+          )"
+
+          IGNORED="$(
+            printf '%s\n' "$BRANCHES" | grep -Ei '^(rm-|del-|delete-|remove-)' || true
+          )"
+          BRANCHES="$(
+            printf '%s\n' "$BRANCHES" \
+              | grep -Eiv '^(rm-|del-|delete-|remove-)' \
+              | sed '/^$/d'
+          )"
+
+          # First non-CI commit subject after the branch forked from the current branch.
+          first_subject() {
+            local branch="$1" base subject
+            base="$(git merge-base HEAD "origin/$branch" 2>/dev/null)" || {
+              printf '（与本分支无共同历史）'
+              return
+            }
+            subject="$(
+              git log --reverse --no-merges --format='%s' "$base..origin/$branch" -- . ':(exclude).github/**' 2>/dev/null \
+                | grep -Ev '^(ci|CI)(:|\s|$)' \
+                | head -1 || true
+            )"
+            [ -n "$subject" ] || subject='（无功能性提交）'
+            printf '%s' "$subject"
+          }
+
+          declare -A SUBJECTS
+          while IFS= read -r BRANCH; do
+            [ -n "$BRANCH" ] || continue
+            SUBJECTS["$BRANCH"]="$(first_subject "$BRANCH")"
+          done <<< "$(printf '%s\n%s\n' "$BRANCHES" "$IGNORED" | sed '/^$/d')"
+
+          FAILED=()
+          SKIPPED=()
+          SUCCESS=()
+
+          for BRANCH in $BRANCHES; do
+            echo "=============================================="
+            echo "尝试合并分支: $BRANCH"
+
+            if ! git merge --no-ff --no-commit -m "chore: merge origin/${BRANCH} into ${CURRENT}" "origin/$BRANCH" >/dev/null 2>&1; then
+              CONFLICTS="$(git diff --name-only --diff-filter=U)"
+              if [ -z "$CONFLICTS" ]; then
+                echo "❌ 合并失败: $BRANCH"
+                FAILED+=("$BRANCH")
+                git merge --abort >/dev/null 2>&1 || true
+                git reset --hard -q HEAD
+                continue
+              fi
+              OTHER_CONFLICTS="$(printf '%s\n' "$CONFLICTS" | grep -Ev "$KEPT_RE" || true)"
+              if [ -n "$OTHER_CONFLICTS" ]; then
+                echo "❌ 合并冲突（保留路径之外）: $BRANCH"
+                FAILED+=("$BRANCH")
+                git merge --abort >/dev/null 2>&1 || true
+                git reset --hard -q HEAD
+                continue
+              fi
+              echo "⚠️ 冲突只在保留路径，取当前分支版本"
+              while IFS= read -r KEPT_FILE; do
+                [ -n "$KEPT_FILE" ] || continue
+                if git checkout --ours -- "$KEPT_FILE" >/dev/null 2>&1; then
+                  git add -- "$KEPT_FILE" >/dev/null 2>&1 || true
+                else
+                  git rm -q -f -- "$KEPT_FILE" >/dev/null 2>&1 || true
+                fi
+              done <<< "$CONFLICTS"
+            fi
+
+            # 合并带进来的保留路径改动一律还原成当前分支。
+            KEPT_FILES="$(git diff --cached --name-only | grep -E "$KEPT_RE" || true)"
+            if [ -n "$KEPT_FILES" ]; then
+              while IFS= read -r KEPT_FILE; do
+                [ -n "$KEPT_FILE" ] || continue
+                git restore --source=HEAD --staged --worktree -- "$KEPT_FILE" >/dev/null 2>&1 \
+                  || git checkout HEAD -- "$KEPT_FILE" >/dev/null 2>&1 || true
+              done <<< "$KEPT_FILES"
+            fi
+
+            if git diff --cached --quiet; then
+              echo "⏭️ 保留路径之外无变化，跳过: $BRANCH"
+              SKIPPED+=("$BRANCH")
+              git merge --abort >/dev/null 2>&1 || true
+              git reset --hard -q HEAD
+              continue
+            fi
+
+            if git commit --no-edit >/dev/null; then
+              echo "✅ 合并成功（已排除 .github、docs、fixtures、test/）: $BRANCH"
+              SUCCESS+=("$BRANCH")
+            else
+              echo "❌ 提交失败: $BRANCH"
+              FAILED+=("$BRANCH")
+              git reset --hard -q HEAD
+            fi
+          done
+
+          for BRANCH in $IGNORED; do
+            [ -n "$BRANCH" ] || continue
+            SKIPPED+=("$BRANCH")
+          done
+
+          {
+            echo '## 📜 合并说明'
+            echo
+            echo '❌❌❌失败合并分支❗❗❗:'
+            if [ ${#FAILED[@]} -eq 0 ]; then
+              echo '  - 无'
+            else
+              for BRANCH in "${FAILED[@]}"; do
+                printf '  - ❌🐞 %s  %s\n' "$BRANCH" "${SUBJECTS[$BRANCH]}"
+              done
+            fi
+            echo
+            echo '⚠️⚠️⚠️跳过合并分支:'
+            if [ ${#SKIPPED[@]} -eq 0 ]; then
+              echo '  - 无'
+            else
+              for BRANCH in "${SKIPPED[@]}"; do
+                printf '  - ⏭️ %s  %s\n' "$BRANCH" "${SUBJECTS[$BRANCH]}"
+              done
+            fi
+            echo
+            echo '🎉🎊🎯：成功合并分支:'
+            if [ ${#SUCCESS[@]} -eq 0 ]; then
+              echo '  - 无'
+            else
+              for BRANCH in "${SUCCESS[@]}"; do
+                printf '  - ✅ %s  %s\n' "$BRANCH" "${SUBJECTS[$BRANCH]}"
+              done
+            fi
+            echo
+          } > "$OUT"
+
+          echo "已写入 $OUT"
+      - name: 合并 Release 说明
+        run: |
+          set -euo pipefail
+          {
+            cat merge_summary.md
+            echo "## 📜 版本说明:"
+            echo
+            cat release_history.md
           } > release_body.txt
-          echo "body_path=$(pwd)/release_body.txt" >> "$GITHUB_OUTPUT"
           echo "---- body preview ----"
           head -20 release_body.txt
 
-      - name: 翻译 Release 说明（可选，配置 AI_API_KEY 才生效）
-        # 供应商可自主选择：AI_PROVIDER 支持 openai / deepseek / zhipu / moonshot /
-        # qwen / siliconflow / gemini / doubao(ark) / ollama，或 AI_BASE_URL + AI_MODEL
-        # 指向任何 OpenAI 兼容端点。没配 key 时这一步直接跳过，说明保持英文原文。
-        env:
-          AI_API_KEY: ${{ secrets.AI_API_KEY }}
-          AI_PROVIDER: ${{ vars.AI_PROVIDER }}
-          AI_BASE_URL: ${{ vars.AI_BASE_URL }}
-          AI_MODEL: ${{ vars.AI_MODEL }}
-        run: |
-          set -euo pipefail
-          python3 tool/translate-release-body.py || echo "::warning::翻译步骤失败，保留英文说明"
-
-      # Release 说明翻译：所有逻辑都内联在本文件里，不依赖外部 action / 额外脚本。
-      # 供应商可自主选择：AI_PROVIDER（openai/deepseek/zhipu/moonshot/qwen/siliconflow/
-      # gemini/doubao/ollama）或 AI_BASE_URL + AI_MODEL 指向任意 OpenAI 兼容端点；
-      # key 放 Secret AI_API_KEY，没配就跳过、说明保持英文；失败只告警不阻断发布。
       - name: 翻译 Release 说明（AI）
         env:
           AI_API_KEY: ${{ secrets.AI_API_KEY }}
@@ -601,13 +744,46 @@ jobs:
           print(f"已用 {provider}/{model} 翻译 {idx} 条提交标题")
           PY
 
+      - name: 上传说明文件供发布 job 使用
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-body
+          path: release_body.txt
+          if-no-files-found: error
+
+  # 每次构建成功都发一次 Release：说明由 translate-release 提前算好并翻译，
+  # 这里只下载产物与说明、上传资产。
+  upload-release:
+    runs-on: ubuntu-latest
+    needs:
+      - build-android
+      - translate-release
+    # 每个分支的推送都会构建，但只有 main 上的构建会发 Release（否则不同分支
+    # 的产物会抢同一个 v<pubspec 版本> 的 tag / 资产）；其它分支只出 artifact。
+    if: ${{ !cancelled() && needs.build-android.result == 'success' && needs.translate-release.result == 'success' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: write
+    steps:
+      - name: 下载所有 APK
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: ObtainX-*
+          merge-multiple: true
+
+      - name: 下载 Release 说明
+        uses: actions/download-artifact@v4
+        with:
+          name: release-body
+          path: release-body
+
       - name: 上传至 Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.tag.outputs.tag }}
-          name: v${{ steps.tag.outputs.tag }}
-          body_path: ${{ steps.body.outputs.body_path }}
-          prerelease: ${{ steps.tag.outputs.prerelease }}
+          tag_name: v${{ needs.translate-release.outputs.tag }}
+          name: v${{ needs.translate-release.outputs.tag }}
+          body_path: release-body/release_body.txt
+          prerelease: ${{ needs.translate-release.outputs.prerelease }}
           generate_release_notes: false
           append_body: false
           fail_on_unmatched_files: false
