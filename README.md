@@ -145,7 +145,6 @@ Optimizations made to legacy Obtainium features.
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/03_filters.jpg" alt="Live Filters" width="300" /><br />
 </td>
 </tr>
-
 <tr>
 <td width="33%" align="center" valign="top">
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/04_app.jpg" alt="Individual App Page" width="300" /><br />
@@ -157,7 +156,6 @@ Optimizations made to legacy Obtainium features.
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/06_import_export.jpg" alt="Backup apks, icons, and settings" width="300" /><br />
 </td>
 </tr>
-
 <tr>
 <td width="33%" align="center" valign="top">
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/07_add_apps.jpg" alt="Several ways to add new apps" width="300" /><br />
@@ -180,7 +178,6 @@ Optimizations made to legacy Obtainium features.
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/tablet_02_view_opts.jpg" alt="View Options: Sorting & grouping" width="450" /><br />
 </td>
 </tr>
-
 <tr>
 <td width="50%" align="center" valign="top">
 <img src="./fastlane/metadata/android/en-US/images/phoneScreenshots/tablet_03_add.jpg" alt="Bulk Import from Device" width="450" /><br />
@@ -218,17 +215,23 @@ Read the original Obtainium [README here](https://github.com/ImranR98/Obtainium/
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/Remember">
         <img src="docs/assets/feature_remember.jpg" alt="Remember feature graphic" width="100%">
-      <b>Remember</b></a>
-      <p>Notes, tasks, and reminders that keep coming back until they are done.</p>
+      <b>Remember</b></a><br/>
+      <sub>Notes, tasks, and reminders that keep coming back until they are done.</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/FilePipe">
         <img src="docs/assets/feature_filepipe.jpg" alt="FilePipe feature graphic" width="100%">
-      <b>FilePipe</b></a>
-      <p>Your files, your rules. Automatically sort and move media with smart rules.</p>
+      <b>FilePipe</b></a><br/>
+      <sub>Your files, your rules. Automatically sort and move media with smart rules.</sub>
+    </td>
+    <td width="33%" align="center">
+      <a href="https://github.com/bikram-agarwal/TagShelf">
+        <img src="docs/assets/feature_tagshelf.jpg" alt="TagShelf feature graphic" width="100%">
+      <b>TagShelf</b></a><br/>
+      <sub>Tag-first local media organizer for Windows. Batch-edit native tags and ratings.</sub>
     </td>
   </tr>
 </table>
