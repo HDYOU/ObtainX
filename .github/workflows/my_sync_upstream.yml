@@ -183,8 +183,9 @@ jobs:
             tag="v${base}"
             auto_pre="false"
           else
-            tag="v${base}-pre.${count}"
-            auto_pre="true"
+            # tag="v${base}-pre.${count}"
+            tag="v${base}"
+            auto_pre="false"
           fi
 
           if [ -n "${PRE_INPUT:-}" ]; then
